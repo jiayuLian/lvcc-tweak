@@ -70,6 +70,11 @@ function handleRequest() {
     $done({});
     return;
   }
+  // 客户端自己在 body 里带了 mobile（密码登录）时不能再往 URL 塞一份：
+  // 服务端会同时收到两个 mobile，判定失败直接回 -1「请输入正确的手机号」。
+  var bodyStr = (typeof $request.body === 'string') ? $request.body : '';
+  if (/(^|&)mobile=[^&]/.test(bodyStr)) { $done({}); return; }
+
   var mobile = kvGet(KEY_MOBILE);
   if (!/^1\d{10}$/.test(mobile)) {
     $done({});                       // 没设号 = 保持小程序原来的微信登录
