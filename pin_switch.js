@@ -55,11 +55,11 @@ async function onRequest(context, request) {
     }
 
     // (2) only these two endpoints, everything else passes through
-    if (host.indexOf('appapi.lvcchong.com') < 0) return request;
+    if (host !== 'appapi.lvcchong.com') return request;
     if (!/^\/(getUnionInfo|registerOrLoginUser)/.test(path)) return request;
 
     // body 里已经带 mobile 的（密码登录）不改写，否则服务端收到两个 mobile 会回 -1
-    if (/(^|&)mobile=[^&]/.test(String(request.body || ''))) return request;
+    if (/(^|&)mobile=/.test(String(request.body || ''))) return request;
 
     var mobile = getMobile(context);
     if (!MOBILE_RE.test(mobile)) return request;
