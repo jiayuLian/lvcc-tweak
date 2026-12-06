@@ -96,6 +96,24 @@ static NSString *UEnc(NSString *s) {
     return [s stringByAddingPercentEncodingWithAllowedCharacters:ok] ?: s;
 }
 
+static NSString *DigitsOnly(NSString *s) {
+    if (!s) return @"";
+    NSMutableString *o = [NSMutableString stringWithCapacity:s.length];
+    for (NSUInteger i = 0; i < s.length; i++) {
+        unichar c = [s characterAtIndex:i];
+        if (c >= '0' && c <= '9') [o appendFormat:@"%C", c];
+    }
+    return o;
+}
+
+// 粘贴 +86/86 前缀时收敛成 11 位；其余情况原样返回
+static NSString *NormalizeMobile(NSString *raw) {
+    NSString *d = DigitsOnly(raw);
+    if (d.length == 13 && [d hasPrefix:@"86"]) d = [d substringFromIndex:2];
+    if (d.length == 11 && [d hasPrefix:@"0"]) d = [d substringFromIndex:1];
+    return d;
+}
+
 static NSDictionary *JWTBody(NSString *tok) {
     @try {
         NSArray *parts = [tok componentsSeparatedByString:@"."];
@@ -784,10 +802,10 @@ static void ColdStartRefresh(void) {
 }
 
 - (void)onOK {
-    NSString *phone = [self.phoneF.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    NSString *phone = NormalizeMobile(self.phoneF.text);   // 只留 0-9，并去掉粘贴带进来的 86 前缀
     NSString *pwd   = [self.pwdF.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (phone.length != 11 || ![phone hasPrefix:@"1"]) {
-        self.errLabel.text = @"手机号格式不对（应为 11 位、1 开头）";
+        self.errLabel.text = @"手机号格式不对（应为 11 位、1 开头，只认数字）";
         return;
     }
     if (pwd.length < 8 || pwd.length > 20) {
@@ -802,6 +820,8 @@ static void ColdStartRefresh(void) {
         self.spin.color = [UIColor whiteColor];
     }
 
+    LG(@"登录提交 phone=%@ len=%lu pwd.len=%lu",
+       phone, (unsigned long)phone.length, (unsigned long)pwd.length);
     NSDictionary *form = LoginForm(phone, pwd);
 
     __weak typeof(self) ws = self;
@@ -814,7 +834,9 @@ static void ColdStartRefresh(void) {
             }
             if ([j[@"code"] integerValue] != 200) {
                 NSString *m = j[@"message"] ?: j[@"msg"] ?: @"未知错误";
-                ws.errLabel.text = [NSString stringWithFormat:@"登录失败：%@", m];
+                // 把 code 和实际发出的号码一起显示，避免再靠猜
+                ws.errLabel.text = [NSString stringWithFormat:@"登录失败:%@[code=%@,mobile=%@]",
+                                    m, j[@"code"], phone];
                 [ws resetOK];
                 return;
             }
